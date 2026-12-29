@@ -20,6 +20,7 @@ jobs:
           - atari
           - c64
           - coco
+          - coleco
           - msdos
           - msxrom
 
@@ -38,6 +39,22 @@ jobs:
         with:
           name: ${{ matrix.platform }}
           path: r2r/${{ matrix.platform }}/**
+
+  # MekkoGX must work for software which has nothing to do with FujiNet.
+  # Checks everything in mekkogx/platforms, not just the list above. Only
+  # for MekkoGX itself, not repos created from this template.
+  no-fujinet:
+    runs-on: ubuntu-latest
+    if: github.repository == 'FozzTexx/MekkoGX'
+
+    container:
+      image: fozztexx/defoogi:1.4.9
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build every platform without FUJINET_LIB
+        run: tests/no-fujinet/check.sh
 
   release:
     runs-on: ubuntu-latest
