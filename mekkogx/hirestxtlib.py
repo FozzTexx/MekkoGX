@@ -7,7 +7,7 @@ import urllib.request
 import subprocess
 
 sys.path.insert(0, os.path.dirname(__file__))
-from fnlib import MakeVariables, error_exit
+from fnlib import MakeVariables, error_exit, gitCheckout
 
 HIRESTXT_REPO = "RichStephens/hirestxt-mod"
 GITHUB_URL = "https://github.com"
@@ -134,20 +134,7 @@ class HirestxtLocator:
 
   def gitClone(self, url):
     global HIRESTXT_CACHE_DIR
-    os.makedirs(HIRESTXT_CACHE_DIR, exist_ok=True)
-    branch = ""
-    if "#" in url:
-      url, branch = url.split("#")
-    base = url.rstrip("/").split("/")[-1]
-    if base.endswith(".git"):
-      base = base.rsplit(".", 1)[0]
-    repoDir = os.path.join(HIRESTXT_CACHE_DIR, base)
-
-    if not os.path.exists(repoDir):
-      cmd = ["git", "clone", url]
-      if branch:
-        cmd.extend(["-b", branch])
-      subprocess.run(cmd, cwd=HIRESTXT_CACHE_DIR, check=True, stdout=sys.stderr)
+    repoDir = gitCheckout(url, HIRESTXT_CACHE_DIR)
 
     if not self.findLibrary(repoDir):
       clean_env = {k: v for k, v in os.environ.items() if k != 'HIRESTXT_LIB'}

@@ -69,7 +69,10 @@ This variable specifies which FujiNet library to use when building your project.
 * **Version number** — e.g., `4.7.6`
 * **Directory** — a path containing the libraries for each platform
 * **Zip archive** — a locally built or downloaded zip file containing the library
-* **Git repository URL** — a remote repo to clone
+* **Git repository URL** — a remote repo to clone, optionally followed by
+  `#` and a branch, tag, or commit hash, e.g.,
+  `https://github.com/FujiNetWIFI/fujinet-lib.git#dc759c3`. Inside a Makefile the `#` has to be
+  written as `\#`.
 * **Empty** — automatically uses the latest available library
 * **Undefined** — disables use of a FujiNet library entirely
 

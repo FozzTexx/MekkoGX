@@ -2,6 +2,7 @@
 import argparse
 import os, sys
 import re
+import shutil
 import zipfile
 import urllib.request
 import subprocess
@@ -274,20 +275,7 @@ class LibLocator:
 
   def gitClone(self, url):
     global FUJINET_CACHE_DIR
-    os.makedirs(FUJINET_CACHE_DIR, exist_ok=True)
-    branch = ""
-    if "#" in url:
-      url, branch = url.split("#")
-    base = url.rstrip("/").split("/")[-1]
-    if base.endswith(".git"):
-      base = base.rsplit(".", 1)[0]
-    repoDir = os.path.join(FUJINET_CACHE_DIR, base)
-
-    if not os.path.exists(repoDir):
-      cmd = ["git", "clone", url]
-      if branch:
-        cmd.extend(["-b", branch])
-      subprocess.run(cmd, cwd=FUJINET_CACHE_DIR, check=True, stdout=sys.stderr)
+    repoDir = gitCheckout(url, FUJINET_CACHE_DIR)
 
     self.findLibraryDir(repoDir)
     if not self.MV.FUJINET_LIB_FILE:
@@ -378,6 +366,35 @@ class LibLocator:
 def error_exit(*args):
   print(*args, file=sys.stderr)
   exit(1)
+
+def gitCheckout(url, cacheDir):
+  """Clone `url` into `cacheDir`, unless it is already there, and return
+  the path of the clone. The url may end in `#ref`, where ref is a
+  branch, tag, or commit hash. Each ref gets its own clone."""
+  url, _, ref = url.partition("#")
+  base = url.rstrip("/").split("/")[-1]
+  if base.endswith(".git"):
+    base = base.rsplit(".", 1)[0]
+  if ref:
+    base += f"-{ref}"
+  repoDir = os.path.join(cacheDir, base)
+
+  if not os.path.exists(repoDir):
+    os.makedirs(cacheDir, exist_ok=True)
+    subprocess.run(["git", "clone", url, base], cwd=cacheDir, check=True, stdout=sys.stderr)
+    if ref:
+      # `git clone -b` doesn't accept commit hashes, `git checkout` does
+      try:
+        subprocess.run(["git", "checkout", ref, "--"], cwd=repoDir, check=True,
+                       stdout=sys.stderr)
+      except BaseException as e:
+        # Don't leave the default branch cached under the name of this ref
+        shutil.rmtree(repoDir, ignore_errors=True)
+        if isinstance(e, subprocess.CalledProcessError):
+          error_exit(f"Unable to check out \"{ref}\" from {url}")
+        raise
+
+  return repoDir
 
 def main():
   global CACHE_DIR, FUJINET_CACHE_DIR, FUJINET_REPO
