@@ -1,0 +1,118 @@
+# Shared by every repo that uses MekkoGX. Builds each platform in the repo's
+# PLATFORMS and publishes them as one zip on the disks-latest release, which is
+# recreated on every push. See README.md for the few lines a repo needs.
+#
+# Changes here reach all of those repos on their next push.
+
+name: Build disks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mekkogx-build-disks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Read PLATFORMS from the Makefile
+        id: read
+        run: |
+          make -s --eval 'print-platforms: ; @echo "@@PLATFORMS=$(PLATFORMS)"' \
+            print-platforms > make.out
+          LIST=$(sed -n 's/^@@PLATFORMS=//p' make.out |
+            jq -Rc 'split(" ") | map(select(. != "")) | unique')
+          if [ -z "${LIST}" ] || [ "${LIST}" = "[]" ]; then
+            echo "::error::The Makefile does not set PLATFORMS"
+            exit 1
+          fi
+          echo "list=${LIST}" | tee -a "${GITHUB_OUTPUT}"
+
+  build:
+    needs: platforms
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.platforms.outputs.list) }}
+
+    container:
+      image: fozztexx/defoogi:1.4.9
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Mark workspace safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # Not <platform>/r2r, which skips anything a repo adds to <platform>
+      - name: Build
+        run: make "$PLATFORM"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: r2r/${{ matrix.platform }}/**
+          if-no-files-found: error
+
+  publish:
+    needs: [platforms, build]
+    runs-on: ubuntu-latest
+    # Runs even if some platforms failed, so one can't hold back the others
+    if: >-
+      !cancelled() && needs.platforms.result == 'success'
+      && github.event_name == 'push'
+      && github.ref_name == github.event.repository.default_branch
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: disks
+
+      # Recreated rather than updated so it stays at the top of the releases list
+      - name: Publish as the disks-latest prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PLATFORMS: ${{ needs.platforms.outputs.list }}
+        run: |
+          MISSING=
+          for PLATFORM in $(jq -r '.[]' <<< "${PLATFORMS}"); do
+            [ -d "disks/${PLATFORM}" ] || MISSING="${MISSING} ${PLATFORM}"
+          done
+          if [ -z "$(ls disks 2> /dev/null)" ]; then
+            echo "::error::Nothing built, leaving the old release alone"
+            exit 1
+          fi
+
+          ZIP="${GITHUB_REPOSITORY#*/}-disks-latest.zip"
+          (cd disks && zip -qr "../${ZIP}" .)
+          NOTES="Built from ${GITHUB_SHA:0:7}, as \`<platform>/<image>\`."
+          NOTES="${NOTES} Recreated on every push."
+          if [ -n "${MISSING}" ]; then
+            NOTES="${NOTES} Did not build:${MISSING}."
+          fi
+
+          gh release delete disks-latest --cleanup-tag --yes || true
+          gh release create disks-latest "${ZIP}" \
+            --target "${GITHUB_SHA}" --prerelease --latest=false \
+            --title "Disk images (latest)" --notes "${NOTES}"
