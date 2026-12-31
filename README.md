@@ -79,7 +79,33 @@ make coco
 make apple2/r2r
 ```
 
-### 4. Post-Build Customization
+### 4. Publish Disks on GitHub
+
+To have GitHub build and publish the disk images of any repo that uses
+MekkoGX, add this as `.github/workflows/disks.yml`:
+
+```yaml
+name: Disks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  disks:
+    uses: FozzTexx/MekkoGX/.github/workflows/build-disks.yml@main
+    permissions:
+      contents: write
+```
+
+It builds everything in `PLATFORMS`, on every push and pull request. A
+push to the default branch also replaces the `disks-latest` release,
+which has one zip with a folder for each platform. If a platform doesn't
+build, the run fails, but the others are still published.
+
+### 5. Post-Build Customization
 
 You can use post hooks to modify build outputs without altering reusable platform makefiles:
 
