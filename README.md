@@ -105,6 +105,14 @@ push to the default branch also replaces the `disks-latest` release,
 which has one zip with a folder for each platform. If a platform doesn't
 build, the run fails, but the others are still published.
 
+If the Makefile isn't at the top of the repo, say where it is:
+
+```yaml
+    uses: FozzTexx/MekkoGX/.github/workflows/build-disks.yml@main
+    with:
+      directory: clients
+```
+
 ### 5. Post-Build Customization
 
 You can use post hooks to modify build outputs without altering reusable platform makefiles:

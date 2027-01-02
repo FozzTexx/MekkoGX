@@ -8,6 +8,11 @@ name: Build disks
 
 on:
   workflow_call:
+    inputs:
+      directory:
+        description: Where the Makefile is, if not at the top of the repo
+        type: string
+        default: .
 
 permissions:
   contents: read
@@ -28,8 +33,10 @@ jobs:
 
       - name: Read PLATFORMS from the Makefile
         id: read
+        env:
+          DIRECTORY: ${{ inputs.directory }}
         run: |
-          make -s --eval 'print-platforms: ; @echo "@@PLATFORMS=$(PLATFORMS)"' \
+          make -s -C "$DIRECTORY" --eval 'print-platforms: ; @echo "@@PLATFORMS=$(PLATFORMS)"' \
             print-platforms > make.out
           LIST=$(sed -n 's/^@@PLATFORMS=//p' make.out |
             jq -Rc 'split(" ") | map(select(. != "")) | unique')
@@ -61,14 +68,15 @@ jobs:
 
       # Not <platform>/r2r, which skips anything a repo adds to <platform>
       - name: Build
-        run: make "$PLATFORM"
+        run: make -C "$DIRECTORY" "$PLATFORM"
         env:
+          DIRECTORY: ${{ inputs.directory }}
           PLATFORM: ${{ matrix.platform }}
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
-          path: r2r/${{ matrix.platform }}/**
+          path: ${{ inputs.directory }}/r2r/${{ matrix.platform }}/**
           if-no-files-found: error
 
   publish:
